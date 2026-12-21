@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}WeatherLens{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f2f4f3;
+      --surface: #ffffff;
+      --ink: #14262b;
+      --muted: #5d7076;
+      --line: #d9e0de;
+      --side: #123d44;
+      --side-ink: #d4e6e4;
+      --hot: #c8452d;
+      --mid: #1f6f78;
+      --cool: #4a86c5;
+      --rain: #8fb8d9;
+      --focus: #1f6f78;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0d1a1d;
+        --surface: #142428;
+        --ink: #e3eeed;
+        --muted: #92a8ab;
+        --line: #264045;
+        --side: #0a1214;
+        --side-ink: #b9d0cf;
+        --hot: #ee7a62;
+        --mid: #5fb8c2;
+        --cool: #7fb0e3;
+        --rain: #3d6b8c;
+        --focus: #5fb8c2;
+      }
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; }
+    body {
+      font-family: "IBM Plex Sans", system-ui, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+      line-height: 1.5;
+      display: grid;
+      grid-template-columns: 220px 1fr;
+      min-height: 100vh;
+    }
+    :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+
+    /* Sidebar */
+    .side {
+      background: var(--side);
+      color: var(--side-ink);
+      padding: 28px 20px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+    }
+    .brand { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; color: #fff; margin: 0 0 4px; }
+    .place { font-size: 13px; margin: 0 0 32px; opacity: .8; }
+    .side nav a {
+      display: block;
+      padding: 9px 12px;
+      margin: 0 -12px 2px;
+      border-radius: 4px;
+      color: inherit;
+      text-decoration: none;
+      font-size: 14px;
+    }
+    .side nav a:hover, .side nav a.on { background: rgba(255,255,255,.1); color: #fff; }
+
+    /* Main */
+    main { padding: 32px 40px 56px; min-width: 0; max-width: 1200px; }
+    header.top {
+      display: flex; flex-wrap: wrap; gap: 16px 32px;
+      justify-content: space-between; align-items: flex-end;
+      margin-bottom: 28px;
+    }
+    h1 { font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -0.015em; margin: 0; }
+    .sub { color: var(--muted); font-size: 14px; margin: 4px 0 0; }
+    form.range { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+    form.range label { display: grid; gap: 3px; font-size: 13px; color: var(--muted); }
+    input[type=date] {
+      font: inherit; font-size: 14px; color: var(--ink);
+      background: var(--surface); border: 1px solid var(--line);
+      border-radius: 4px; padding: 7px 9px;
+    }
+    button, .reset {
+      font: inherit; font-size: 14px; font-weight: 500;
+      padding: 8px 14px; border-radius: 4px; cursor: pointer;
+      border: 1px solid var(--mid); background: var(--mid); color: #fff;
+      text-decoration: none; display: inline-block;
+    }
+    .reset { background: transparent; color: var(--ink); border-color: var(--line); }
+
+    .error {
+      border-left: 4px solid var(--hot); background: var(--surface);
+      padding: 12px 16px; margin-bottom: 24px; font-size: 14px;
+    }
+
+    /* Stat strip */
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: 6px;
+      margin: 0 0 24px;
+    }
+    .stat { padding: 18px 20px; border-right: 1px solid var(--line); }
+    .stat:last-child { border-right: 0; }
+    .stat dt { font-size: 13px; color: var(--muted); margin: 0 0 4px; }
+    .stat dd { margin: 0; font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+    .stat dd small { font-size: 14px; color: var(--muted); font-weight: 400; margin-left: 2px; }
+    .stat .note { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* Panels */
+    .panel { background: var(--surface); border: 1px solid var(--line); border-radius: 6px; margin-bottom: 24px; }
+    .panel > h2 { font-size: 16px; font-weight: 600; margin: 0; padding: 16px 20px 0; }
+    .panel > p { margin: 2px 0 0; padding: 0 20px; font-size: 13px; color: var(--muted); }
+    .chart-wrap { position: relative; height: 320px; padding: 12px 16px 16px; }
+
+    /* Table */
+    .table-scroll { overflow-x: auto; margin-top: 12px; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 10px 20px; text-align: right; white-space: nowrap; }
+    th:first-child, td:first-child { text-align: left; }
+    thead th {
+      font-weight: 500; font-size: 13px; color: var(--muted);
+      border-top: 1px solid var(--line); border-bottom: 1px solid var(--line);
+      background: var(--bg);
+      position: sticky; top: 0;
+    }
+    thead th span { display: block; font-weight: 400; font-size: 12px; opacity: .85; }
+    tbody tr { border-bottom: 1px solid var(--line); }
+    tbody tr:last-child { border-bottom: 0; }
+    tbody tr:hover { background: var(--bg); }
+    td.day { color: var(--muted); }
+    td.rain-yes { color: var(--cool); font-weight: 500; }
+    td.missing { color: var(--muted); }
+    .empty { padding: 32px 20px; color: var(--muted); font-size: 14px; }
+
+    @media (max-width: 820px) {
+      body { grid-template-columns: 1fr; }
+      .side { position: static; height: auto; padding: 16px 20px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+      .place { display: none; }
+      .brand { margin: 0; }
+      .side nav { display: flex; gap: 4px; }
+      .side nav a { margin: 0; }
+      main { padding: 24px 16px 40px; }
+      .stat { border-right: 0; border-bottom: 1px solid var(--line); }
+    }
+    {% block extra_css %}{% endblock %}
+  </style>
+</head>
+<body>
+  {% include "navbar.html" %}
+
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+
+  {% block scripts %}{% endblock %}
+</body>
+</html>

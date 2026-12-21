@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+
+{% block title %}WeatherLens · {{ location }}{% endblock %}
+
+{% block content %}
+    <header class="top" id="overview">
+      <div>
+        <h1>Weather for {{ location }}</h1>
+        <p class="sub">
+          {% if rows %}{{ rows[0].label }} to {{ rows[-1].label }}, {{ stats.days }} days. Source: NASA POWER.
+          {% else %}NASA POWER daily data{% endif %}
+        </p>
+      </div>
+      <form class="range" method="get" action="{{ url_for('dashboard') }}">
+        <label>From
+          <input type="date" name="start" value="{{ start }}" min="{{ min_date }}" max="{{ max_date }}">
+        </label>
+        <label>To
+          <input type="date" name="end" value="{{ end }}" min="{{ min_date }}" max="{{ max_date }}">
+        </label>
+        <button type="submit">Apply range</button>
+        {% if start or end %}<a class="reset" href="{{ url_for('dashboard') }}">Clear</a>{% endif %}
+      </form>
+    </header>
+
+    {% if error %}<div class="error" role="alert">{{ error }}. Check that DATABASE_URL is set and the weather_data table exists.</div>{% endif %}
+
+    <dl class="stats">
+      <div class="stat">
+        <dt>Average temperature</dt>
+        <dd>{{ stats.temp_avg|num }}<small>°C</small></dd>
+      </div>
+      <div class="stat">
+        <dt>Hottest day</dt>
+        <dd>{{ stats.temp_max|num }}<small>°C</small></dd>
+      </div>
+      <div class="stat">
+        <dt>Coolest night</dt>
+        <dd>{{ stats.temp_min|num }}<small>°C</small></dd>
+      </div>
+      <div class="stat">
+        <dt>Humidity</dt>
+        <dd>{{ stats.humidity_avg|num(0) }}<small>%</small></dd>
+      </div>
+      <div class="stat">
+        <dt>Total rain</dt>
+        <dd>{{ stats.rain_total|num }}<small>mm</small></dd>
+        <span class="note">{{ stats.rain_days }} rainy day{{ '' if stats.rain_days == 1 else 's' }}</span>
+      </div>
+      <div class="stat">
+        <dt>Wind</dt>
+        <dd>{{ stats.wind_avg|num }}<small>m/s</small></dd>
+      </div>
+    </dl>
+
+    <section class="panel" id="chart">
+      <h2>Daily temperature</h2>
+      <p>Highest, average and lowest temperature for each day.</p>
+      <div class="chart-wrap"><canvas id="tempChart" aria-label="Line chart of daily temperature" role="img"></canvas></div>
+    </section>
+
+    <section class="panel" id="data">
+      <h2>Daily data</h2>
+      <p>One row per day. A dash means NASA had no reading.</p>
+      {% if rows %}
+      <div class="table-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Date</th>
+              <th scope="col">Average<span>°C</span></th>
+              <th scope="col">High<span>°C</span></th>
+              <th scope="col">Low<span>°C</span></th>
+              <th scope="col">Humidity<span>%</span></th>
+              <th scope="col">Rain<span>mm</span></th>
+              <th scope="col">Wind<span>m/s</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for r in rows %}
+            <tr>
+              <td>{{ r.label }} <span class="day">{{ r.weekday }}</span></td>
+              <td{% if r.temp_avg is none %} class="missing"{% endif %}>{{ r.temp_avg|num }}</td>
+              <td{% if r.temp_max is none %} class="missing"{% endif %}>{{ r.temp_max|num }}</td>
+              <td{% if r.temp_min is none %} class="missing"{% endif %}>{{ r.temp_min|num }}</td>
+              <td{% if r.humidity_pct is none %} class="missing"{% endif %}>{{ r.humidity_pct|num(0) }}</td>
+              <td class="{% if r.precipitation_mm is none %}missing{% elif r.precipitation_mm >= 1 %}rain-yes{% endif %}">{{ r.precipitation_mm|num(2) }}</td>
+              <td{% if r.wind_speed is none %} class="missing"{% endif %}>{{ r.wind_speed|num(2) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty">No rows for this range. Clear the dates, or run the loader script to add data.</div>
+      {% endif %}
+    </section>
+{% endblock %}
+
+{% block scripts %}
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
+  <script>
+    const data = {{ chart|tojson }};
+    const css = getComputedStyle(document.documentElement);
+    const color = n => css.getPropertyValue(n).trim();
+
+    if (data.labels.length) {
+      new Chart(document.getElementById("tempChart"), {
+        type: "line",
+        data: {
+          labels: data.labels,
+          datasets: [
+            { label: "High", data: data.max, borderColor: color("--hot"), backgroundColor: color("--hot"), tension: .3, pointRadius: 0, borderWidth: 2 },
+            { label: "Average", data: data.avg, borderColor: color("--mid"), backgroundColor: color("--mid"), tension: .3, pointRadius: 0, borderWidth: 2.5 },
+            { label: "Low", data: data.min, borderColor: color("--cool"), backgroundColor: color("--cool"), tension: .3, pointRadius: 0, borderWidth: 2 }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: { legend: { position: "bottom", labels: { usePointStyle: true, boxWidth: 8, color: color("--muted") } } },
+          scales: {
+            x: { ticks: { color: color("--muted"), maxTicksLimit: 10 }, grid: { display: false } },
+            y: { title: { display: true, text: "°C", color: color("--muted") }, ticks: { color: color("--muted") }, grid: { color: color("--line") } }
+          }
+        }
+      });
+    } else {
+      document.querySelector(".chart-wrap").innerHTML = '<div class="empty">No temperature data to chart.</div>';
+    }
+  </script>
+{% endblock %}
