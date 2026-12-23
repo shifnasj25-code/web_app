@@ -1,143 +1,144 @@
-import os
-from datetime import date
 
+import os
 import psycopg2
-from flask import Flask, jsonify, redirect, render_template, request, url_for
-from psycopg2.extras import RealDictCursor
+from flask import Flask, render_template, request, jsonify
 
 app = Flask(__name__)
 
-LOCATION = "Chennai, India"
+
+# ---------------- DATABASE CONNECTION ----------------
+
+def get_connection():
+    database_url = os.environ.get("DATABASE_URL")
+
+    if not database_url:
+        raise ValueError("DATABASE_URL environment variable is missing")
+
+    return psycopg2.connect(database_url)
 
 
-def get_conn():
-    # Set DATABASE_URL in Render > Environment (use the Internal URL there).
-    return psycopg2.connect(os.environ["DATABASE_URL"], connect_timeout=10)
+# ---------------- FETCH WEATHER DATA ----------------
 
+def fetch_rows(start_date=None, end_date=None):
 
-def parse_date(value):
-    try:
-        return date.fromisoformat(value)
-    except (TypeError, ValueError):
-        return None
+    conn = get_connection()
+    cursor = conn.cursor()
 
-
-def fetch_rows(start=None, end=None):
-    """Return one row per date, newest insert wins if duplicates exist."""
-    sql = """
+    query = """
         SELECT DISTINCT ON (date)
-               date, temp_avg, temp_max, temp_min,
-               humidity_pct, precipitation_mm, wind_speed
+            date,
+            temperature,
+            max_temperature,
+            min_temperature,
+            humidity,
+            rainfall,
+            wind_speed
         FROM weather_data
     """
-    clauses, args = [], []
-    if start:
-        clauses.append("date >= %s")
-        args.append(start)
-    if end:
-        clauses.append("date <= %s")
-        args.append(end)
-    if clauses:
-        sql += " WHERE " + " AND ".join(clauses)
-    sql += " ORDER BY date, id DESC"
 
-    with get_conn() as con, con.cursor(cursor_factory=RealDictCursor) as cur:
-        cur.execute(sql, args)
-        return cur.fetchall()
+    conditions = []
+    values = []
+
+    if start_date:
+        conditions.append("date >= %s")
+        values.append(start_date)
+
+    if end_date:
+        conditions.append("date <= %s")
+        values.append(end_date)
+
+    if conditions:
+        query += " WHERE " + " AND ".join(conditions)
+
+    query += " ORDER BY date, id DESC"
+
+    cursor.execute(query, values)
+    rows = cursor.fetchall()
+
+    cursor.close()
+    conn.close()
+
+    return rows
 
 
-def date_bounds():
-    with get_conn() as con, con.cursor() as cur:
-        cur.execute("SELECT MIN(date), MAX(date) FROM weather_data")
-        return cur.fetchone()
-
-
-def _values(rows, key):
-    return [r[key] for r in rows if r[key] is not None]
-
+# ---------------- STATISTICS ----------------
 
 def summarize(rows):
-    temps = _values(rows, "temp_avg")
-    highs = _values(rows, "temp_max")
-    lows = _values(rows, "temp_min")
-    humidity = _values(rows, "humidity_pct")
-    rain = _values(rows, "precipitation_mm")
-    wind = _values(rows, "wind_speed")
 
-    def avg(values):
-        return sum(values) / len(values) if values else None
+    if not rows:
+        return {
+            "avg_temp": 0,
+            "max_temp": 0,
+            "min_temp": 0,
+            "avg_humidity": 0,
+            "total_rainfall": 0,
+            "avg_wind": 0
+        }
+
+    temperatures = [r[1] for r in rows if r[1] is not None]
+    max_temperatures = [r[2] for r in rows if r[2] is not None]
+    min_temperatures = [r[3] for r in rows if r[3] is not None]
+    humidities = [r[4] for r in rows if r[4] is not None]
+    rainfalls = [r[5] for r in rows if r[5] is not None]
+    wind_speeds = [r[6] for r in rows if r[6] is not None]
 
     return {
-        "days": len(rows),
-        "temp_avg": avg(temps),
-        "temp_max": max(highs) if highs else None,
-        "temp_min": min(lows) if lows else None,
-        "humidity_avg": avg(humidity),
-        "rain_total": sum(rain) if rain else None,
-        "rain_days": sum(1 for v in rain if v >= 1),
-        "wind_avg": avg(wind),
+        "avg_temp": round(sum(temperatures) / len(temperatures), 2) if temperatures else 0,
+        "max_temp": max(max_temperatures) if max_temperatures else 0,
+        "min_temp": min(min_temperatures) if min_temperatures else 0,
+        "avg_humidity": round(sum(humidities) / len(humidities), 2) if humidities else 0,
+        "total_rainfall": round(sum(rainfalls), 2) if rainfalls else 0,
+        "avg_wind": round(sum(wind_speeds) / len(wind_speeds), 2) if wind_speeds else 0
     }
 
 
-@app.template_filter("num")
-def num(value, digits=1):
-    return "–" if value is None else f"{value:.{digits}f}"
-
+# ---------------- DASHBOARD ----------------
 
 @app.route("/")
-def home():
-    return redirect(url_for("dashboard"))
-
-
 @app.route("/dashboard")
 def dashboard():
-    start = parse_date(request.args.get("start"))
-    end = parse_date(request.args.get("end"))
 
-    error = None
-    rows, bounds = [], (None, None)
-    try:
-        bounds = date_bounds()
-        rows = fetch_rows(start, end)
-    except Exception as exc:  # show a readable message instead of a 500 page
-        app.logger.exception("Database error")
-        error = f"Could not read weather_data: {exc.__class__.__name__}"
+    start_date = request.args.get("start_date")
+    end_date = request.args.get("end_date")
 
-    for r in rows:
-        r["label"] = r["date"].strftime("%d %b %Y")
-        r["weekday"] = r["date"].strftime("%a")
+    rows = fetch_rows(start_date, end_date)
 
-    chart = {
-        "labels": [r["date"].strftime("%d %b") for r in rows],
-        "avg": [r["temp_avg"] for r in rows],
-        "max": [r["temp_max"] for r in rows],
-        "min": [r["temp_min"] for r in rows],
-        "rain": [r["precipitation_mm"] for r in rows],
-    }
+    stats = summarize(rows)
+
+    location = "Chennai"
 
     return render_template(
-        "index.html",
+        "dashboard.html",
+        location=location,
         rows=rows,
-        stats=summarize(rows),
-        chart=chart,
-        location=LOCATION,
-        start=start.isoformat() if start else "",
-        end=end.isoformat() if end else "",
-        min_date=bounds[0].isoformat() if bounds[0] else "",
-        max_date=bounds[1].isoformat() if bounds[1] else "",
-        error=error,
+        stats=stats
     )
 
 
-@app.route("/api/weather")
-def api_weather():
-    start = parse_date(request.args.get("start"))
-    end = parse_date(request.args.get("end"))
-    rows = fetch_rows(start, end)
-    for r in rows:
-        r["date"] = r["date"].isoformat()
-    return jsonify(rows)
+# ---------------- API ----------------
 
+@app.route("/api/weather")
+def weather_api():
+
+    rows = fetch_rows()
+
+    data = []
+
+    for row in rows:
+        data.append({
+            "date": str(row[0]),
+            "temperature": row[1],
+            "max_temperature": row[2],
+            "min_temperature": row[3],
+            "humidity": row[4],
+            "rainfall": row[5],
+            "wind_speed": row[6]
+        })
+
+    return jsonify(data)
+
+
+# ---------------- RUN APPLICATION ----------------
 
 if __name__ == "__main__":
     app.run(debug=True)

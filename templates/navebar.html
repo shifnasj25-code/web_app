@@ -1,9 +1,13 @@
+
 <aside class="side">
-    <p class="brand">WeatherLens</p>
-    <p class="place">{{ location }}</p>
-    <nav aria-label="Sections">
-      <a href="{{ url_for('dashboard') }}#overview" class="on">Overview</a>
-      <a href="{{ url_for('dashboard') }}#chart">Temperature</a>
-      <a href="{{ url_for('dashboard') }}#data">Daily data</a>
+    <h2>WeatherLens</h2>
+
+    <nav>
+        <a href="{{ url_for('dashboard') }}">Dashboard</a>
+        <a href="#weather-table">Weather Data</a>
     </nav>
-  </aside>
+
+    <div class="location">
+        <p>Location: {{ location }}</p>
+    </div>
+</aside>
