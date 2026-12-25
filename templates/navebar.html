@@ -1,13 +1,38 @@
 
 <aside class="side">
-    <h2>WeatherLens</h2>
+
+    <h2>☁ WeatherLens</h2>
 
     <nav>
-        <a href="{{ url_for('dashboard') }}">Dashboard</a>
-        <a href="#weather-table">Weather Data</a>
+
+        <a href="{{ url_for('dashboard') }}"
+           class="active">Dashboard</a>
+
+        <a href="{{ url_for('dashboard') }}#weather-table">
+            Weather Data
+        </a>
+
+        <a href="{{ url_for('dashboard') }}#forecast">
+            Forecast
+        </a>
+
+        <a href="{{ url_for('dashboard') }}#trends">
+            Trends
+        </a>
+
+        <a href="{{ url_for('dashboard') }}#reports">
+            Reports
+        </a>
+
+        <a href="{{ url_for('dashboard') }}#locations">
+            Locations
+        </a>
+
     </nav>
 
-    <div class="location">
+    <div style="margin-top:40px;">
         <p>Location: {{ location }}</p>
+        <p style="margin-top:10px;">Source: NASA POWER</p>
     </div>
+
 </aside>

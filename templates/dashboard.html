@@ -3,21 +3,185 @@
 
 {% block content %}
 
-<div class="dashboard">
+<div class="topbar">
 
-    <h1>Weather Dashboard</h1>
+    <div>
+        <h1>Weather Dashboard</h1>
+        <p>Welcome to WeatherLens. NASA weather data overview.</p>
+    </div>
 
-    <!-- Keep your existing weather statistics here -->
-
-    <!-- Keep your existing date filter here -->
-
-    <!-- Keep your existing weather table here -->
-
-    <div id="weather-table">
-        <!-- Your weather table -->
+    <div>
+        <strong>{{ location }}</strong>
     </div>
 
 </div>
+
+
+{% if db_error %}
+
+<div class="error">
+    <strong>Database Error:</strong> {{ db_error }}
+    <p>Check your Render database connection and weather_data table.</p>
+</div>
+
+{% endif %}
+
+
+<!-- WEATHER STATISTICS -->
+
+<div class="cards">
+
+    <div class="card">
+        <p>AVERAGE TEMPERATURE</p>
+        <h2>{{ stats.avg_temp }} °C</h2>
+    </div>
+
+    <div class="card">
+        <p>MAXIMUM TEMPERATURE</p>
+        <h2>{{ stats.max_temp }} °C</h2>
+    </div>
+
+    <div class="card">
+        <p>MINIMUM TEMPERATURE</p>
+        <h2>{{ stats.min_temp }} °C</h2>
+    </div>
+
+    <div class="card">
+        <p>TOTAL RECORDS</p>
+        <h2>{{ stats.total_records }}</h2>
+    </div>
+
+    <div class="card">
+        <p>AVERAGE HUMIDITY</p>
+        <h2>{{ stats.avg_humidity }}%</h2>
+    </div>
+
+    <div class="card">
+        <p>TOTAL RAINFALL</p>
+        <h2>{{ stats.total_rainfall }} mm</h2>
+    </div>
+
+    <div class="card">
+        <p>AVERAGE WIND SPEED</p>
+        <h2>{{ stats.avg_wind }}</h2>
+    </div>
+
+    <div class="card">
+        <p>LOCATION</p>
+        <h2>{{ location }}</h2>
+    </div>
+
+</div>
+
+
+<!-- DATE FILTER -->
+
+<div class="section">
+
+    <h3>Filter Weather Data</h3>
+
+    <form method="GET" action="{{ url_for('dashboard') }}"
+          class="filter">
+
+        <label>
+            Start Date
+            <input type="date"
+                   name="start_date"
+                   value="{{ start_date }}">
+        </label>
+
+        <label>
+            End Date
+            <input type="date"
+                   name="end_date"
+                   value="{{ end_date }}">
+        </label>
+
+        <button type="submit">Apply Filter</button>
+
+        <a href="{{ url_for('dashboard') }}">
+            Reset
+        </a>
+
+    </form>
+
+</div>
+
+
+<!-- TEMPERATURE CHART -->
+
+<div class="section" id="trends">
+
+    <h3>Temperature Trends</h3>
+
+    <div class="chart-container">
+        <canvas id="weatherChart"></canvas>
+    </div>
+
+</div>
+
+
+<!-- WEATHER DATA TABLE -->
+
+<div class="section" id="weather-table">
+
+    <h3>NASA Weather Data</h3>
+
+    <table>
+
+        <thead>
+
+            <tr>
+                <th>ID</th>
+                <th>Date</th>
+                <th>Average Temp</th>
+                <th>Maximum Temp</th>
+                <th>Minimum Temp</th>
+                <th>Humidity</th>
+                <th>Rainfall</th>
+                <th>Wind Speed</th>
+            </tr>
+
+        </thead>
+
+        <tbody>
+
+            {% for row in rows %}
+
+            <tr>
+
+                <td>{{ row[0] }}</td>
+
+                <td>{{ row[1] }}</td>
+
+                <td>{{ row[2] if row[2] is not none else '-' }}</td>
+
+                <td>{{ row[3] if row[3] is not none else '-' }}</td>
+
+                <td>{{ row[4] if row[4] is not none else '-' }}</td>
+
+                <td>{{ row[5] if row[5] is not none else '-' }}</td>
+
+                <td>{{ row[6] if row[6] is not none else '-' }}</td>
+
+                <td>{{ row[7] if row[7] is not none else '-' }}</td>
+
+            </tr>
+
+            {% else %}
+
+            <tr>
+                <td colspan="8">No weather records found.</td>
+            </tr>
+
+            {% endfor %}
+
+        </tbody>
+
+    </table>
+
+</div>
+
 
 {% endblock %}
 
@@ -25,7 +189,65 @@
 {% block scripts %}
 
 <script>
-    // Keep your existing Chart.js code here
+
+    const weatherRows = {{ rows | tojson }};
+
+    const labels = weatherRows.map(row => row[1]);
+
+    const temperatures = weatherRows.map(row => row[2]);
+
+    new Chart(document.getElementById("weatherChart"), {
+
+        type: "bar",
+
+        data: {
+
+            labels: labels,
+
+            datasets: [{
+
+                label: "Average Temperature (°C)",
+
+                data: temperatures,
+
+                backgroundColor: "#36a2c9",
+
+                borderRadius: 5
+
+            }]
+
+        },
+
+        options: {
+
+            responsive: true,
+
+            maintainAspectRatio: false,
+
+            plugins: {
+
+                legend: {
+                    display: true
+                }
+
+            },
+
+            scales: {
+
+                y: {
+                    beginAtZero: false,
+                    title: {
+                        display: true,
+                        text: "Temperature (°C)"
+                    }
+                }
+
+            }
+
+        }
+
+    });
+
 </script>
 
 {% endblock %}
